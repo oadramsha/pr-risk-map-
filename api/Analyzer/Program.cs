@@ -10,6 +10,9 @@ var decay=args.Length >1 ? double.Parse(args[1]) :1000;
 
 //ead the history
 var fixWords=new Regex(@"\b(fix|fixes|fixed|bug|hotfix)\b", RegexOptions.IgnoreCase);
+var notBugs = new Regex(
+    @"\b(typos?|spelling|capitali[sz]ation|comments?|warnings?|readme|tests?|bump\w*|bodged merge|merge conflicts?|CA\d+)\b|\w+Tests\b",
+    RegexOptions.IgnoreCase);
 var commits=new List<Commit>();
 foreach (var line in Git("log", "--no-merges", "--name-only", "--pretty=format:@@%ct|%s"))
 {
@@ -17,7 +20,8 @@ foreach (var line in Git("log", "--no-merges", "--name-only", "--pretty=format:@
     {
         var parts=line[2..].Split('|', 2);
         var date=DateTimeOffset.FromUnixTimeSeconds(long.Parse(parts[0]));
-        commits.Add(new Commit(date, fixWords.IsMatch(parts[1]), new List<string>()));
+        var isFix = fixWords.IsMatch(parts[1]) && !notBugs.IsMatch(parts[1]);
+        commits.Add(new Commit(date, isFix, new List<string>()));
     }
     else if (IsSourceFile(line))
         commits[^1].Files.Add(line);
