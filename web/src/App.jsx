@@ -1,0 +1,148 @@
+import { useState } from 'react'
+
+const fileName = (p) => p.split('/').pop()
+const folder = (p) => p.split('/').slice(0, -1).join('/')
+const filters = {
+  'All files': () => true,
+  'Top 3 risk': (f, i) => i < 3,
+  '4+ fixes': (f) => f.fixes >= 4,
+}
+
+// Splits a rectangle into boxes sized by number of changes
+function treemap(items, x, y, w, h) {
+  if (items.length === 1) return [{ ...items[0], x, y, w, h }]
+  const total = items.reduce((s, f) => s + f.changes, 0)
+  let cut = 1
+  let sum = items[0].changes
+  while (cut < items.length - 1 && sum + items[cut].changes / 2 < total / 2) sum += items[cut++].changes
+  const r = sum / total
+  const a = items.slice(0, cut)
+  const b = items.slice(cut)
+  return w >= h
+    ? [...treemap(a, x, y, w * r, h), ...treemap(b, x + w * r, y, w * (1 - r), h)]
+    : [...treemap(a, x, y, w, h * r), ...treemap(b, x, y + h * r, w, h * (1 - r))]
+}
+
+export default function App() {
+  const [url, setUrl] = useState('https://github.com/App-vNext/Polly')
+  const [result, setResult] = useState(null)
+  const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [selected, setSelected] = useState(null)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('All files')
+
+  async function analyze(e) {
+    e.preventDefault()
+    setLoading(true)
+    setMessage('')
+    setResult(null)
+    setSelected(null)
+    try {
+      const response = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
+      if (!response.ok) throw new Error()
+      setResult(await response.json())
+    } catch {
+      setMessage('Could not analyze that repo. Check the link and that the API is running.')
+    }
+    setLoading(false)
+  }
+
+  const files = result?.files ?? []
+  const scores = files.map((f) => f.score)
+  const max = Math.max(...scores)
+  const min = Math.min(...scores)
+  const green = (score) => {
+    const t = (score - min) / (max - min || 1)
+    return `hsl(125 ${28 + 14 * t}% ${83 - 35 * t}%)`
+  }
+  const rows = files.filter(filters[filter])
+    .filter((f) => f.path.toLowerCase().includes(search.toLowerCase()))
+  const current = files.find((f) => f.path === selected)
+
+  return (
+    <main>
+      <header>
+        <h1>PR Risk Map</h1>
+        {result && <p>{result.url.replace('https://github.com/', '')}</p>}
+      </header>
+
+      <form onSubmit={analyze}>
+        <input aria-label="GitHub repo link" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <button className="primary" disabled={loading}>{loading ? 'Analyzing...' : 'Analyze'}</button>
+      </form>
+      {message && <p role="alert">{message}</p>}
+      {loading && <p role="status">Reading the commit history...</p>}
+
+      {files.length > 0 && (
+        <>
+          <h2>Risk map</h2>
+          <div className="map">
+            {treemap(files, 0, 0, 160, 100).map((f) => (
+              <button
+                key={f.path}
+                title={f.path}
+                className={f.path === selected ? 'tile selected' : 'tile'}
+                style={{
+                  left: `${f.x / 1.6}%`, top: `${f.y}%`,
+                  width: `${f.w / 1.6}%`, height: `${f.h}%`,
+                  background: green(f.score),
+                }}
+                onClick={() => setSelected(f.path)}
+              >
+                <strong>{fileName(f.path)}</strong>
+                <span>Score {f.score}</span>
+                <span>{f.changes} changes</span>
+              </button>
+            ))}
+          </div>
+
+          {current && (
+            <section className="details">
+              <strong>{fileName(current.path)}</strong>
+              <p>{current.fixes} of {current.changes} changes were bug fixes.</p>
+              <a href={`${result.url}/blob/HEAD/${current.path}`} target="_blank" rel="noreferrer">View code</a>
+              <a href={`${result.url}/commits/HEAD/${current.path}`} target="_blank" rel="noreferrer">View history</a>
+            </section>
+          )}
+
+          <div className="filters">
+            Filter by:
+            {Object.keys(filters).map((name) => (
+              <button key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>
+            ))}
+          </div>
+          <input className="search" placeholder="Search files" aria-label="Search files"
+            value={search} onChange={(e) => setSearch(e.target.value)} />
+
+          <h2>All ranked files</h2>
+          <table>
+            <thead>
+              <tr><th>File</th><th>Changes</th><th>Fixes</th><th>Score</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((f) => (
+                <tr key={f.path} onClick={() => setSelected(f.path)} className={f.path === selected ? 'selected' : ''}>
+                  <td>
+                    <button className="link" title={f.path}>{fileName(f.path)}</button>
+                    <small>{folder(f.path)}</small>
+                  </td>
+                  <td>{f.changes}</td>
+                  <td>{f.fixes}</td>
+                  <td>
+                    {f.score}
+                    <div className="bar" style={{ width: `${(100 * f.score) / max}%` }} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </main>
+  )
+}
