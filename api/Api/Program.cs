@@ -9,7 +9,8 @@ var app=builder.Build();
 //creates the database and tables the first time
 using (var scope =app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDb>().Database.EnsureCreated();
-
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.MapPost("/api/analyze",async (AnalyzeRequest request, AppDb db) =>
 {
     var url = (request.Url ?? "").TrimEnd('/');
