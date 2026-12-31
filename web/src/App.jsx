@@ -80,6 +80,23 @@ export default function App() {
 
       {files.length > 0 && (
         <>
+                  <details className="help">
+            <summary>How to read this</summary>
+            <dl>
+              <dt>Changes</dt>
+              <dd>How many commits changed this file.</dd>
+              <dt>Fixes</dt>
+              <dd>How many of those commits looked like bug fixes, based on the commit message.</dd>
+              <dt>Score</dt>
+              <dd>
+                Combines how often the file changed with how often it was fixed. Recent fixes count more.
+                The highest possible score is 2. Higher means review it more carefully.
+              </dd>
+              <dt>Map</dt>
+              <dd>Bigger boxes changed more often. Darker green means a higher score.</dd>
+            </dl>
+            <p>A score is not the chance of a bug. Compare scores only within the same repo.</p>
+          </details>
           <h2>Risk map</h2>
           <div className="map">
             {treemap(files, 0, 0, 160, 100).map((f) => (

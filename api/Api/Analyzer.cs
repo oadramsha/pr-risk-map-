@@ -62,11 +62,20 @@ public static class Analyzer
         }
     }
 
-    static bool IsSourceFile(string path) =>
-        path.EndsWith(".cs") && !path.StartsWith("bench") &&
-        !path.EndsWith(".Designer.cs") && !path.EndsWith(".g.cs") &&
-        !path.EndsWith("SharedVersion.cs") && !path.EndsWith("AssemblyInfo.cs") &&
-        !path.Split('/').Any(p => p is "test" or "tests" || p.EndsWith(".Test") || p.EndsWith(".Tests"));
+        static bool IsSourceFile(string path)
+    {
+        var name = path.Split('/').Last();
+        string[] extensions = [".cs", ".js", ".jsx", ".ts", ".tsx", ".py", ".java"];
+        string[] skipFolders = ["test", "tests", "__tests__", "spec", "benchmarks", "node_modules", "vendor", "dist"];
+
+        return extensions.Any(name.EndsWith)
+            && !path.StartsWith("bench")
+            && !path.Split('/').Any(p => skipFolders.Contains(p) || p.EndsWith(".Test") || p.EndsWith(".Tests"))
+            //test files
+            && !Regex.IsMatch(name, @"\.(test|spec)\.[jt]sx?$|^test_.*\.py$|_test\.py$|^conftest\.py$|Tests?\.java$")
+            //generated files
+            && !Regex.IsMatch(name, @"\.Designer\.cs$|\.g\.cs$|^SharedVersion\.cs$|AssemblyInfo\.cs$|\.min\.js$|\.d\.ts$|_pb2\.py$");
+    }
 
     static async Task<string[]> Git(params string[] args)
     {
