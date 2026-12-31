@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 
 if (args.Length==0) {
     Console.WriteLine("Give me a repo folder."); 
@@ -7,6 +8,10 @@ if (args.Length==0) {
     }
 var repo=args[0];
 var decay=args.Length >1 ? double.Parse(args[1]) :1000;
+var bugs = args.Length > 2
+    ? JsonSerializer.Deserialize<List<BugFix>>(File.ReadAllText(args[2]))
+    : null;
+
 
 //ead the history
 var fixWords=new Regex(@"\b(fix|fixes|fixed|bug|hotfix)\b", RegexOptions.IgnoreCase);
@@ -47,8 +52,10 @@ for (var year = 1; year <=3; year++)
     //only what was known at the cutoff
     var files=Git("ls-tree", "-r", "--name-only", sha).Where(IsSourceFile).ToList();
     var known=files.ToHashSet();
-    var later =commits.Where(c => c.IsFix && c.Date >= cutoff && c.Date < end)
-        .SelectMany(c => c.Files).Where(known.Contains).ToList();
+        var later = (bugs == null
+        ? commits.Where(c => c.IsFix && c.Date >= cutoff && c.Date < end).SelectMany(c => c.Files)
+        : bugs.Where(b => b.MergedAt >= cutoff && b.MergedAt < end).SelectMany(b => b.Files))
+        .Where(known.Contains).ToList();
     if (later.Count==0) continue;
 
     var ranks=Rank(files, commits.Where(c => c.Date < cutoff).ToList(), cutoff);
@@ -115,3 +122,4 @@ bool IsSourceFile(string path)
 }
 
 record Commit(DateTimeOffset Date, bool IsFix, List<string> Files);
+record BugFix(DateTimeOffset MergedAt, List<string> Files);
