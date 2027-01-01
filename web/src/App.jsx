@@ -23,6 +23,40 @@ function treemap(items, x, y, w, h) {
     : [...treemap(a, x, y, w, h * r), ...treemap(b, x, y + h * r, w, h * (1 - r))]
 }
 
+//reads a Cobertura report into: file path -> (line number -> whether it was)
+function parseCoverage(text) {
+  const xml = new DOMParser().parseFromString(text, 'text/xml')
+  const clean = (p) => p.replaceAll('\\', '/')
+  const sources = [...xml.querySelectorAll('source')].map((s) => clean(s.textContent.trim()).replace(/\/$/, ''))
+  const report = new Map()
+  for (const cls of xml.querySelectorAll('class')) {
+    const name = clean(cls.getAttribute('filename') ?? '')
+    const absolute = name.startsWith('/') || name.includes(':')
+    const paths = absolute || !sources.length ? [name] : sources.map((s) => `${s}/${name}`)
+    for (const path of paths) {
+      const lines = report.get(path) ?? new Map()
+      for (const line of cls.querySelectorAll('line')) {
+        const number = line.getAttribute('number')
+        lines.set(number, lines.get(number) || Number(line.getAttribute('hits')) > 0)
+      }
+      report.set(path, lines)
+    }
+  }
+  return report
+}
+
+function percentCovered(report, file) {
+  if (!report) return null
+  const lines = new Map()
+  for (const [path, found] of report) {
+    if (path === file || path.endsWith('/' + file))
+      for (const [number, run] of found) lines.set(number, lines.get(number) || run)
+  }
+  if (!lines.size) return null
+  return Math.round((100 * [...lines.values()].filter(Boolean).length) / lines.size)
+}
+
+
 export default function App() {
   const [url, setUrl] = useState('https://github.com/App-vNext/Polly')
   const [result, setResult] = useState(null)
@@ -32,12 +66,20 @@ export default function App() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All files')
 
+  const [coverage, setCoverage] = useState(null)
+
+  async function loadCoverage(e) {
+    const file = e.target.files[0]
+    if (file) setCoverage(parseCoverage(await file.text()))
+  }
+
   async function analyze(e) {
     e.preventDefault()
     setLoading(true)
     setMessage('')
     setResult(null)
     setSelected(null)
+    setCoverage(null)
     try {
       const response = await fetch('/api/analyze', {
         method: 'POST',
@@ -126,7 +168,15 @@ export default function App() {
               <a href={`${result.url}/commits/HEAD/${current.path}`} target="_blank" rel="noreferrer">View history</a>
             </section>
           )}
-
+            <div className="upload">
+            <label>
+              Add a coverage report (Cobertura XML){' '}
+              <input type="file" accept=".xml" onChange={loadCoverage} />
+            </label>
+            {coverage && !files.some((f) => percentCovered(coverage, f.path) !== null) && (
+              <p role="alert">None of these files appear in that report.</p>
+            )}
+          </div>
           <div className="filters">
             Filter by:
             {Object.keys(filters).map((name) => (
@@ -139,7 +189,7 @@ export default function App() {
           <h2>All ranked files</h2>
           <table>
             <thead>
-              <tr><th>File</th><th>Changes</th><th>Fixes</th><th>Score</th></tr>
+            <tr><th>File</th><th>Changes</th><th>Fixes</th><th>Score</th><th>Coverage</th></tr>
             </thead>
             <tbody>
               {rows.map((f) => (
@@ -154,6 +204,7 @@ export default function App() {
                     {f.score}
                     <div className="bar" style={{ width: `${(100 * f.score) / max}%` }} />
                   </td>
+                 <td>{percentCovered(coverage, f.path) === null ? 'No data' : `${percentCovered(coverage, f.path)}%`}</td>
                 </tr>
               ))}
             </tbody>
