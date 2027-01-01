@@ -43,3 +43,9 @@ small { display: block; font-size: 0.75rem; }
 .help dt { font-weight: 600; margin-top: 0.6rem; }
 .help dd { margin: 0; color: var(--muted); }
 .upload { margin-top: 1.25rem; color: var(--muted); }
+body {
+  background: #0c100e url('/waves.svg') repeat;
+  background-size: 700px;
+  background-attachment: fixed;
+  min-height: 100vh;
+}
