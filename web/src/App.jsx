@@ -67,6 +67,22 @@ export default function App() {
   const [filter, setFilter] = useState('All files')
 
   const [coverage, setCoverage] = useState(null)
+  const [number, setNumber]=useState('')
+  const [pull, setPull]=useState(null)
+  const [pullError, setPullError]=useState('')
+
+  async function checkPull(e) {
+    e.preventDefault()
+    setPull(null)
+    setPullError('')
+    try {
+      const response=await fetch(`/api/pull?url=${encodeURIComponent(result.url)}&number=${number}`)
+      if (!response.ok) throw new Error()
+      setPull(await response.json())
+    } catch {
+      setPullError('Could not load pull request. Check the number, or try again later.')
+    }
+  }
 
   async function loadCoverage(e) {
     const file = e.target.files[0]
@@ -80,6 +96,8 @@ export default function App() {
     setResult(null)
     setSelected(null)
     setCoverage(null)
+    setPull(null)
+    setPullError('')
     try {
       const response = await fetch('/api/analyze', {
         method: 'POST',
@@ -94,7 +112,7 @@ export default function App() {
     setLoading(false)
   }
 
-  const files = result?.files ?? []
+  const files =(result?.files ?? []).slice(0, 10)
   const scores = files.map((f) => f.score)
   const max = Math.max(...scores)
   const min = Math.min(...scores)
@@ -139,6 +157,26 @@ export default function App() {
             </dl>
             <p>A score is not the chance of a bug. Compare scores only within the same repo.</p>
           </details>
+          <h2>Check a pull request</h2>
+          <form onSubmit={checkPull}>
+            <input type="number" min="1" required placeholder="PR number" aria-label="Pull request number"
+              value={number} onChange={(e) => setNumber(e.target.value)} />
+            <button className="primary">Check</button>
+          </form>
+          {pullError && <p role="alert">{pullError}</p>}
+          {pull && (
+            <table>
+              <thead><tr><th>Changed file</th><th>Risk</th><th>Fixes</th></tr></thead>
+              <tbody>
+                {pull.map((f) => (
+                  <tr key={f.path}>
+                    <td>{f.path}</td><td>{f.risk}</td><td>{f.fixes ?? 'No data'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          
           <h2>Risk map</h2>
           <div className="map">
             {treemap(files, 0, 0, 160, 100).map((f) => (

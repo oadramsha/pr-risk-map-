@@ -53,7 +53,6 @@ public static class Analyzer
                     Math.Round(recent.GetValueOrDefault(f)/maxRecent
                              +changes.GetValueOrDefault(f)/(double)maxChanges, 3)))
                 .OrderByDescending(f => f.Score)
-                .Take(10)
                 .ToList();
         }
         finally
